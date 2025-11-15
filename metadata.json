@@ -1,0 +1,5 @@
+{
+  "name": "Gemini Video Understanding",
+  "description": "Upload a video, and Gemini will generate a synchronized, clickable transcript. Click any sentence in the transcript to jump to that moment in the video.",
+  "requestFramePermissions": []
+}
