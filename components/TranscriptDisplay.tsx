@@ -1,6 +1,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { type Timestamp } from '../types';
+import { downloadTranscript } from '../utils/transcriptUtils';
 
 interface TranscriptDisplayProps {
   timestamps: Timestamp[];
@@ -36,31 +37,7 @@ export const TranscriptDisplay: React.FC<TranscriptDisplayProps> = ({ timestamps
     }, [activeTimestamp]);
 
     const handleDownload = () => {
-        if (timestamps.length === 0) return;
-
-        const formatTimeForDownload = (seconds: number) => {
-            const date = new Date(0);
-            date.setSeconds(seconds);
-            return date.toISOString().substr(11, 8); // HH:MM:SS
-        };
-
-        const transcriptText = timestamps
-            .map(ts => `[${formatTimeForDownload(ts.start)}] ${ts.text}`)
-            .join('\n');
-        
-        const blob = new Blob([transcriptText], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        
-        // Sanitize filename and remove extension
-        const safeFileName = videoName.replace(/\.[^/.]+$/, "").replace(/[^a-z0-9_.-]/gi, '_');
-        a.download = `${safeFileName}_transcript.txt`;
-        
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadTranscript(timestamps, videoName);
     };
 
   return (

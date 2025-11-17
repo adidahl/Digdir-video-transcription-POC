@@ -12,23 +12,21 @@ const ai = new GoogleGenAI({ apiKey: API_KEY });
 const transcriptionModel = 'gemini-2.5-pro';
 const ragModel = 'gemini-2.5-pro';
 
-export const transcribeVideo = async (videoBase64: string, mimeType: string): Promise<Timestamp[]> => {
+export const transcribeAudioChunk = async (audioBase64: string, mimeType: string): Promise<Timestamp[]> => {
   const prompt = `
-    You are an expert video analysis AI system. Your task is to transcribe the audio from the provided video with extreme accuracy and create a detailed, time-stamped transcript.
-
-    Process the video sequentially from beginning to end. It is critical that you maintain a consistent and accurate timeline throughout the entire duration. Do not guess timestamps or allow the timeline to drift, especially on longer videos.
+    You are an expert audio transcription AI. Your task is to transcribe the provided audio chunk with extreme accuracy and create a detailed, time-stamped transcript.
 
     The output must be a valid JSON array of objects. Each object represents a sentence or a significant phrase and must contain:
     - "text": The transcribed sentence.
-    - "start": The start time in seconds (as a number).
-    - "end": The end time in seconds (as a number).
+    - "start": The start time in seconds (as a number), relative to the start of this audio chunk.
+    - "end": The end time in seconds (as a number), relative to the start of this audio chunk.
 
     Ensure your response contains ONLY the JSON array, with no additional text or explanations.
   `;
 
-  const videoPart = {
+  const audioPart = {
     inlineData: {
-      data: videoBase64,
+      data: audioBase64,
       mimeType: mimeType,
     },
   };
@@ -36,7 +34,7 @@ export const transcribeVideo = async (videoBase64: string, mimeType: string): Pr
   try {
     const response = await ai.models.generateContent({
       model: transcriptionModel,
-      contents: { parts: [videoPart, { text: prompt }] },
+      contents: { parts: [audioPart, { text: prompt }] },
       config: {
         responseMimeType: "application/json",
         responseSchema: {

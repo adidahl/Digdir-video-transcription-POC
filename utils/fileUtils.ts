@@ -1,8 +1,8 @@
 
-export const fileToBase64 = (file: File): Promise<string> => {
+export const blobToBase64 = (blob: Blob): Promise<string> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(blob);
       reader.onload = () => {
         const result = reader.result as string;
         // remove the "data:mime/type;base64," prefix

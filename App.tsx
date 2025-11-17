@@ -5,9 +5,10 @@ import { VideoPlayer } from './components/VideoPlayer';
 import { TranscriptDisplay } from './components/TranscriptDisplay';
 import { Loader } from './components/Loader';
 import { ErrorMessage } from './components/ErrorMessage';
-import { transcribeVideo, answerFromContext } from './services/geminiService';
+import { transcribeAudioChunk, answerFromContext } from './services/geminiService';
 import { type Timestamp, type ProcessedVideo, type ChatMessage, type Source } from './types';
-import { fileToBase64 } from './utils/fileUtils';
+import { blobToBase64 } from './utils/fileUtils';
+import { chunkVideo } from './utils/audioUtils';
 import { VideoGallery } from './components/VideoGallery';
 import { ChatInterface } from './components/ChatInterface';
 
@@ -17,10 +18,10 @@ const App: React.FC = () => {
     { role: 'model', content: "Welcome! Upload some videos, and then ask me anything about their content. For example: 'What was mentioned about project alpha?'" }
   ]);
   
-  // View state determines what's in the main panel: the chat or the video player
   const [viewState, setViewState] = useState<{ mode: 'chat'; } | { mode: 'player'; video: ProcessedVideo; startTime: number; } >({ mode: 'chat' });
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [loadingMessage, setLoadingMessage] = useState<string>('');
   const [isAnswering, setIsAnswering] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -44,14 +45,44 @@ const App: React.FC = () => {
     setError(null);
 
     try {
-      const videoBase64 = await fileToBase64(file);
-      const transcript = await transcribeVideo(videoBase64, file.type);
+      setLoadingMessage("Extracting and chunking audio...");
+      const audioChunks = await chunkVideo(file, 120, 5); // 2-min chunks, 5s overlap
+      
+      let finalTranscript: Timestamp[] = [];
+
+      for (let i = 0; i < audioChunks.length; i++) {
+        const chunk = audioChunks[i];
+        setLoadingMessage(`Transcribing chunk ${i + 1} of ${audioChunks.length}...`);
+
+        const audioBase64 = await blobToBase64(chunk.blob);
+        const chunkTranscript = await transcribeAudioChunk(audioBase64, chunk.blob.type);
+
+        // Offset the timestamps of the current chunk
+        const offsetTranscript = chunkTranscript.map(ts => ({
+            ...ts,
+            start: ts.start + chunk.startTime,
+            end: ts.end + chunk.startTime,
+        }));
+
+        if (finalTranscript.length === 0) {
+            finalTranscript.push(...offsetTranscript);
+        } else {
+            // Stitching logic to avoid duplicates from overlap
+            const lastFinalTimestamp = finalTranscript[finalTranscript.length - 1];
+            
+            const firstNewIndex = offsetTranscript.findIndex(ts => ts.start >= lastFinalTimestamp.end);
+
+            if (firstNewIndex !== -1) {
+                finalTranscript.push(...offsetTranscript.slice(firstNewIndex));
+            }
+        }
+      }
       
       const newVideo: ProcessedVideo = {
         id: crypto.randomUUID(),
         name: file.name,
         src: URL.createObjectURL(file),
-        transcript: transcript,
+        transcript: finalTranscript,
       };
 
       setProcessedVideos(prev => [...prev, newVideo]);
@@ -61,6 +92,7 @@ const App: React.FC = () => {
       setError(`Failed to process video. ${errorMessage}`);
     } finally {
       setIsLoading(false);
+      setLoadingMessage('');
     }
   };
 
@@ -97,11 +129,9 @@ const App: React.FC = () => {
   const handleSourceClick = (source: Source) => {
     const video = processedVideos.find(v => v.id === source.videoId);
     if (video) {
-        // Find the timestamp that corresponds to the source to enable immediate scrolling
         const targetTimestamp = video.transcript.find(
             ts => ts.start === source.start && ts.end === source.end && ts.text === source.text
         );
-        // Set it as active so the transcript scrolls to it
         setActiveTimestamp(targetTimestamp || null);
         setViewState({ mode: 'player', video, startTime: source.start });
     }
@@ -127,14 +157,12 @@ const App: React.FC = () => {
       </header>
 
       <main className="flex-grow flex overflow-hidden">
-        {/* Left Panel: Video Gallery */}
         <aside className="w-1/3 max-w-sm bg-gray-800/30 p-4 border-r border-gray-700 flex flex-col space-y-4 overflow-y-auto">
             <VideoGallery videos={processedVideos}>
-                {isLoading ? <Loader message="Analyzing video..." /> : <FileUpload onFileUpload={handleFileUpload} />}
+                {isLoading ? <Loader message={loadingMessage} /> : <FileUpload onFileUpload={handleFileUpload} />}
             </VideoGallery>
         </aside>
 
-        {/* Right Panel: Chat or Player */}
         <div className="flex-1 flex flex-col p-4 md:p-6 bg-gray-900/50 relative">
             {error && <div className="absolute top-4 right-4 z-50"><ErrorMessage message={error} onClear={() => setError(null)} /></div>}
             
